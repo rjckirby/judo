@@ -19,7 +19,7 @@ const rankSize = mm(6);
 const tableGap = mm(3.5);
 const categoryWidth = contentWidth * .34;
 const nameWidth = contentWidth * .50;
-const rankCenter = contentWidth * .92;
+const rankWidth = contentWidth - categoryWidth - nameWidth;
 const titleIndent = badgeSize + mm(2.5);
 const faces = {
   "Nunito Sans": { Regular: "NunitoSans-Regular", Bold: "NunitoSans-Bold" },
@@ -48,17 +48,27 @@ function part(type, body = "") {
   return `${xml}\n<idPkg:${type} ${namespace}>${body}</idPkg:${type}>`;
 }
 
-function paragraph(style, text) {
-  return `<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/${style}">
-    <CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"><Content>${escapeXml(text)}</Content></CharacterStyleRange>
+function content(text) {
+  return `<Content>${escapeXml(text)}</Content>`;
+}
+
+function run(body, baselineShift = 0) {
+  return `<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"
+      BaselineShift="${baselineShift}">${body}</CharacterStyleRange>`;
+}
+
+function paragraph(style, runs, spaceAfter = 0) {
+  return `<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/${style}" SpaceAfter="${spaceAfter}">
+    ${runs}
   </ParagraphStyleRange>`;
 }
 
 function paragraphStyle(name, size, leading, { family = "Nunito Sans", face = "Regular", center = false, color = "Ink" } = {}) {
+  const lineSpacing = leading == null ? "" : `<Leading type="unit">${leading}</Leading>`;
   return `<ParagraphStyle Self="ParagraphStyle/${name}" Name="${name}" PointSize="${size}"
       FontStyle="${face}" FillColor="Color/${color}" Hyphenation="false"
       Justification="${center ? "CenterAlign" : "LeftAlign"}">
-    <Properties><AppliedFont type="string">${family}</AppliedFont><Leading type="unit">${leading}</Leading></Properties>
+    <Properties><AppliedFont type="string">${family}</AppliedFont>${lineSpacing}</Properties>
   </ParagraphStyle>`;
 }
 
@@ -93,7 +103,7 @@ function paginate(tournaments, measure) {
         lines(entry.name, (nameWidth - 2 * padding) * .93, "7.5px Arial"),
       );
       const height = Math.max(rankSize + 1.5, rowLines * 9.75) + mm(1) + .75;
-      const overhead = headerHeight + tableGap;
+      const overhead = headerHeight + tableGap + 2;
       if (page.length && used + height + (table ? 0 : overhead) > contentHeight) {
         pages.push(page);
         page = [];
@@ -165,36 +175,42 @@ export function createIdml(tournaments, filename) {
       ItemTransform="1 0 0 1 ${x} ${y}"`;
   }
 
-  function label(value, style, width, height, x = 0, y = 0) {
-    const id = story(paragraph(style, value));
+  function textFrame(id, width, height, x = 0, y = 0, centered = false) {
     return `<TextFrame ${item(x, y)} ParentStory="${id}" PreviousTextFrame="n" NextTextFrame="n"
         ContentType="TextType" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0">
       ${rectangle(width, height)}
-      <TextFramePreference FirstBaselineOffset="CapHeight" VerticalJustification="CenterAlign">
+      <TextFramePreference FirstBaselineOffset="${centered ? "CapHeight" : "AscentOffset"}"
+          VerticalJustification="${centered ? "CenterAlign" : "TopAlign"}">
         <Properties><InsetSpacing type="unit">0</InsetSpacing></Properties>
       </TextFramePreference>
     </TextFrame>`;
   }
 
-  function shape(type, geometry, fill, { stroke = "Swatch/None", weight = 0, corners = "", y = 0 } = {}) {
-    return `<${type} ${item(0, y)} ContentType="Unassigned" FillColor="${fill}"
+  function label(value, style, width, height, y = 0) {
+    return textFrame(story(paragraph(style, run(content(value)))), width, height, 0, y, true);
+  }
+
+  function shape(type, geometry, fill, { stroke = "Swatch/None", weight = 0, corners = "" } = {}) {
+    return `<${type} ${item()} ContentType="Unassigned" FillColor="${fill}"
         StrokeColor="${stroke}" StrokeWeight="${weight}" ${corners}>${geometry}</${type}>`;
   }
 
-  function group(body, x, y, name) {
-    return `<Group ${item(x, y)} Name="${escapeXml(name)}">${body}</Group>`;
+  function inlineGroup(body, name) {
+    return `<Group ${item()} Name="${escapeXml(name)}">
+      <AnchoredObjectSetting AnchoredPosition="InlinePosition"/>${body}
+    </Group>`;
   }
 
-  function rank(place, rowHeight) {
+  function rank(place) {
     const medal = medals[place];
     const fill = medal ? `Color/${medal}` : "Color/Paper";
     const stroke = medal ? `Color/${medal} outline` : "Color/Rank outline";
     const oval = shape("Oval", circle(rankSize), fill, { stroke, weight: .75 });
     const number = label(place ?? "–", "Rang", rankSize, rankSize);
-    return group(oval + number, rankCenter - rankSize / 2, (rowHeight - rankSize) / 2, "Rang");
+    return inlineGroup(oval + number, "Rang");
   }
 
-  function calendar({ month, day, label: date }, headerHeight) {
+  function calendar({ month, day, label: date }) {
     const bandHeight = mm(2.4);
     const corner = ["TopLeft", "TopRight", "BottomLeft", "BottomRight"].map(side =>
       `${side}CornerOption="RoundedCorner" ${side}CornerRadius="${mm(.65)}"`);
@@ -203,28 +219,41 @@ export function createIdml(tournaments, filename) {
     });
     const band = shape("Rectangle", rectangle(badgeSize, bandHeight), "Color/Red", { corners: corner.slice(0, 2).join(" ") });
     const monthText = label(month, "Monat", badgeSize, bandHeight);
-    const dayText = label(day, "Tag", badgeSize, badgeSize - bandHeight, 0, bandHeight);
-    return group(background + band + monthText + dayText, padding, (headerHeight - badgeSize) / 2, date);
+    const dayText = label(day, "Tag", badgeSize, badgeSize - bandHeight, bandHeight);
+    return inlineGroup(background + band + monthText + dayText, date);
   }
 
-  function rule(height) {
-    return shape("Rectangle", rectangle(contentWidth, .75), "Color/Rule", { y: height - .75 });
-  }
-
-  function tournamentGroup({ tournament, headerHeight, rows }, top) {
-    const titleX = padding + (tournament.date ? titleIndent : 0);
-    const title = label(tournament.title, "Turnier", contentWidth - titleX - padding, headerHeight, titleX);
-    const date = tournament.date ? calendar(tournament.date, headerHeight) : "";
-    const header = group(date + title + rule(headerHeight), 0, 0, "Turnier");
-    let y = headerHeight;
-    const body = rows.map(({ entry, height }) => {
-      const category = label(entry.category, "Ergebnis", categoryWidth - 2 * padding, height, padding);
-      const name = label(entry.name, "Ergebnis", nameWidth - 2 * padding, height, categoryWidth + padding);
-      const row = group(category + name + rank(entry.place, height) + rule(height), 0, y, entry.name);
-      y += height;
-      return row;
-    }).join("");
-    return { layout: group(header + body, margin, top, tournament.title), height: y };
+  function table({ tournament, headerHeight, rows }) {
+    const id = nextId();
+    function cell(column, row, body, span = 1) {
+      return `<Cell Self="${id}i${(row * 3 + column).toString(16)}" Name="${column}:${row}"
+          RowSpan="1" ColumnSpan="${span}" AppliedCellStyle="CellStyle/${noStyle}"
+          FirstBaselineOffset="AscentOffset" VerticalJustification="CenterAlign"
+          TextTopInset="${mm(.5)}" TextBottomInset="${mm(.5)}" TextLeftInset="${padding}" TextRightInset="${padding}"
+          LeftEdgeStrokeWeight="0" RightEdgeStrokeWeight="0" TopEdgeStrokeWeight="${row ? .75 : 0}"
+          TopEdgeStrokeColor="Color/Rule" BottomEdgeStrokeWeight=".75" BottomEdgeStrokeColor="Color/Rule">
+        ${body}
+      </Cell>`;
+    }
+    const title = tournament.date
+      ? run(calendar(tournament.date)) + run(content(`\u2002\u2009${tournament.title}`), (badgeSize - 6.5) / 2)
+      : run(content(tournament.title));
+    const header = cell(0, 0, paragraph("Turnier", title), 3);
+    const body = rows.map(({ entry }, index) =>
+      cell(0, index + 1, paragraph("Ergebnis", run(content(entry.category)))) +
+      cell(1, index + 1, paragraph("Ergebnis", run(content(entry.name)))) +
+      cell(2, index + 1, paragraph("Abzeichen", run(rank(entry.place))))
+    ).join("");
+    const tracks = [headerHeight, ...rows.map(row => row.height)].map((height, index) =>
+      `<Row Self="${id}Row${index.toString(16)}" Name="${index}" MinimumHeight="${height}"
+          SingleRowHeight="${height}" AutoGrow="true" KeepWithNextRow="${index === 0}"/>`).join("");
+    const columns = [categoryWidth, nameWidth, rankWidth].map((width, index) =>
+      `<Column Self="${id}Column${index}" Name="${index}" SingleColumnWidth="${width}"/>`).join("");
+    return `<Table Self="${id}" HeaderRowCount="1" BodyRowCount="${rows.length}" FooterRowCount="0" ColumnCount="3"
+        AppliedTableStyle="TableStyle/$ID/[Basic Table]" SpaceBefore="0" SpaceAfter="0"
+        TopBorderStrokeWeight="0" BottomBorderStrokeWeight="0" LeftBorderStrokeWeight="0" RightBorderStrokeWeight="0">
+      ${tracks}${columns}${header}${body}
+    </Table>`;
   }
 
   const bounds = `0 0 ${pageHeight} ${pageWidth}`;
@@ -255,11 +284,15 @@ export function createIdml(tournaments, filename) {
     <RootParagraphStyleGroup Self="${nextId()}">
       <ParagraphStyle Self="ParagraphStyle/$ID/[No paragraph style]" Name="$ID/[No paragraph style]"/>
       ${paragraphStyle("Ergebnis", 7.5, 9.75)}
-      ${paragraphStyle("Turnier", 9, 10.4, { family: "Work Sans", face: "SemiBold" })}
+      ${paragraphStyle("Turnier", 9, null, { family: "Work Sans", face: "SemiBold" })}
       ${paragraphStyle("Rang", 8, 8, { face: "Bold", center: true })}
       ${paragraphStyle("Monat", 5, 5, { face: "Bold", center: true, color: "Paper" })}
       ${paragraphStyle("Tag", 7.5, 7.5, { center: true })}
+      ${paragraphStyle("Tabelle", 1, null)}
+      ${paragraphStyle("Abzeichen", 1, null, { center: true })}
     </RootParagraphStyleGroup>
+    <RootCellStyleGroup Self="${nextId()}"><CellStyle Self="CellStyle/${noStyle}" Name="${noStyle}"/></RootCellStyleGroup>
+    <RootTableStyleGroup Self="${nextId()}"><TableStyle Self="TableStyle/$ID/[Basic Table]" Name="$ID/[Basic Table]"/></RootTableStyleGroup>
     <RootObjectStyleGroup Self="${nextId()}"><ObjectStyle Self="ObjectStyle/${noStyle}" Name="${noStyle}"/></RootObjectStyleGroup>`);
   const preferences = addPart("Preferences", "Resources/Preferences.xml", `
     <DocumentPreference PageWidth="${pageWidth}" PageHeight="${pageHeight}" PagesPerDocument="${pages.length}" FacingPages="false"/>
@@ -271,16 +304,15 @@ export function createIdml(tournaments, filename) {
     </MasterSpread>`);
   const spreads = pages.map((tables, index) => {
     const id = nextId();
-    let y = margin;
-    const layout = tables.map(tournament => {
-      const section = tournamentGroup(tournament, y);
-      y += section.height + tableGap;
-      return section.layout;
-    }).join("");
+    // Auto leading lets the table determine its line height in the containing story.
+    const pageStory = story(tables.map((section, i) => {
+      const last = i === tables.length - 1;
+      return paragraph("Tabelle", run(table(section) + (last ? "<Content/>" : "<Br/>")), last ? 0 : tableGap);
+    }).join(""));
     return addPart("Spread", `Spreads/Spread_${id}.xml`, `
       <Spread Self="${id}" PageCount="1" BindingLocation="0" ItemTransform="${identity}">
         ${page(nextId(), index + 1, master)}
-        ${layout}
+        ${textFrame(pageStory, contentWidth, contentHeight, margin, margin)}
       </Spread>`);
   });
   const backing = addPart("BackingStory", "XML/BackingStory.xml", `<XmlStory Self="${nextId()}"/>`);
