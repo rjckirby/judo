@@ -231,7 +231,7 @@ function calendarDate(page, value) {
   calendar.setAttribute("aria-label", dayFormat.format(date));
   const month = calendar.appendChild(page.createElement("span"));
   month.className = "calendar-month";
-  month.textContent = `${badgeMonthFormat.format(date)} ${date.getUTCFullYear()}`;
+  month.textContent = badgeMonthFormat.format(date);
   const day = calendar.appendChild(page.createElement("span"));
   day.className = "calendar-day";
   day.textContent = date.getUTCDate();
@@ -248,7 +248,6 @@ function canvaDocument(rows, filename, css) {
   page.head.appendChild(page.createElement("style")).textContent = css;
 
   const main = page.body.appendChild(page.createElement("main"));
-  main.appendChild(page.createElement("h1")).textContent = document.title;
 
   for (const entries of tournamentsByMonth(rows).flatMap(group => group.tournaments)) {
     const first = entries[0];
@@ -264,12 +263,6 @@ function canvaDocument(rows, filename, css) {
     if (first.date) title.append(calendarDate(page, first.date));
     title.appendChild(page.createElement("span")).textContent = first.competition ?? "Tournament";
 
-    const headingRow = head.insertRow();
-    for (const column of ["Category", "Name", "Position"]) {
-      const cell = headingRow.appendChild(page.createElement("th"));
-      cell.scope = "col";
-      cell.textContent = column;
-    }
     const body = table.createTBody();
     for (const entry of entries) {
       const row = body.insertRow();
@@ -282,8 +275,8 @@ function canvaDocument(rows, filename, css) {
   return page;
 }
 
-async function exportAsset(filename) {
-  const response = await fetch(`./site/${filename}`);
+async function exportAsset(filename, options) {
+  const response = await fetch(`./site/${filename}`, options);
   if (!response.ok) throw new Error(`${filename}: HTTP ${response.status}`);
   return response;
 }
@@ -310,7 +303,7 @@ async function exportCanvaResults(rows, { print = false } = {}) {
 
   try {
     const styles = await Promise.all([
-      exportAsset("canva.css").then(response => response.text()),
+      exportAsset("canva.css", { cache: "no-cache" }).then(response => response.text()),
       exportFont("Work Sans", "work-sans.ttf"),
       exportFont("Nunito Sans", "nunito-sans.ttf"),
     ]);
