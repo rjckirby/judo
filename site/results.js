@@ -308,15 +308,17 @@ async function exportCanvaResults(rows, { print = false } = {}) {
       exportFont("Nunito Sans", "nunito-sans.ttf"),
     ]);
     const page = canvaDocument(rows, filename, styles.join("\n"));
+    const html = `<!doctype html>\n${page.documentElement.outerHTML}`;
     if (preview) {
       if (preview.closed) return;
-      const root = preview.document.importNode(page.documentElement, true);
-      preview.document.documentElement.replaceWith(root);
+      // Parse the same document as the download, including its doctype.
+      preview.document.open();
+      preview.document.write(html);
+      preview.document.close();
       await preview.document.fonts.ready;
       if (!preview.closed) preview.print();
     } else {
-      const file = new Blob(["<!doctype html>\n", page.documentElement.outerHTML], { type: "text/html;charset=utf-8" });
-      downloadFile(file, `${filename}.html`);
+      downloadFile(new Blob([html], { type: "text/html;charset=utf-8" }), `${filename}.html`);
     }
   } catch (error) {
     preview?.close();
