@@ -4,9 +4,9 @@ const year = document.querySelector("#year");
 const includeUnplaced = document.querySelector("#include-unplaced");
 const groupBy = document.querySelector("#group-by");
 const tournamentView = groupBy.querySelector('[value="tournament"]');
-const download = document.querySelector("#download");
-const exportPdf = document.querySelector("#export-pdf");
-const exportIdml = document.querySelector("#export-idml");
+const exportActions = document.querySelector(".export-actions");
+const exportToggle = document.querySelector("#export-toggle");
+const exportOptions = document.querySelector("#export-options");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
 const locale = document.documentElement.lang;
@@ -186,14 +186,42 @@ function render(matches) {
     for (const fighter of fightersByLatestResult(matches)) items.append(resultGroup(fighter, false));
   }
   results.replaceChildren(items);
-  download.disabled = matches.length === 0;
-  exportPdf.disabled = download.disabled;
-  exportIdml.disabled = download.disabled;
+  exportToggle.disabled = matches.length === 0;
+  if (exportToggle.disabled) setExportOpen(false);
   if (matches.length) {
     const fighters = new Set(matches.map(row => row.athleteId)).size;
     status.textContent = `${matches.length} ${matches.length === 1 ? "Ergebnis" : "Ergebnisse"} · ${fighters} Judoka`;
   } else {
     status.textContent = "Keine Ergebnisse für diese Filter.";
+  }
+}
+
+function setExportOpen(open) {
+  exportToggle.setAttribute("aria-expanded", String(open));
+  exportOptions.hidden = !open;
+}
+
+function setupExports(rows) {
+  exportToggle.addEventListener("click", () => setExportOpen(exportOptions.hidden));
+  function closeOutside(event) {
+    if (!exportOptions.hidden && !exportActions.contains(event.target)) setExportOpen(false);
+  }
+  document.addEventListener("click", closeOutside);
+  document.addEventListener("focusin", closeOutside);
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || exportOptions.hidden) return;
+    event.preventDefault();
+    setExportOpen(false);
+    exportToggle.focus();
+  });
+
+  const actions = { download: downloadTsv, "export-pdf": printResultsPdf, "export-idml": downloadIdml };
+  for (const [id, action] of Object.entries(actions)) {
+    document.getElementById(id).addEventListener("click", () => {
+      setExportOpen(false);
+      exportToggle.focus();
+      action(matchingRows(rows));
+    });
   }
 }
 
@@ -405,9 +433,7 @@ async function load() {
         celebrateKirby();
       }
     });
-    download.addEventListener("click", () => downloadTsv(matchingRows(rows)));
-    exportPdf.addEventListener("click", () => printResultsPdf(matchingRows(rows)));
-    exportIdml.addEventListener("click", () => downloadIdml(matchingRows(rows)));
+    setupExports(rows);
     update();
   } catch (error) {
     console.error(error);

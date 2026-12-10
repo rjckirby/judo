@@ -44,11 +44,47 @@ label { display: grid; gap: .3rem; font-weight: 600; font-size: .9rem; }
   margin: 1.2rem 0 .55rem;
 }
 .export-actions {
-  display: flex;
-  flex-wrap: wrap;
+  position: relative;
   justify-self: end;
-  gap: .5rem;
 }
+.export-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+}
+.export-toggle::after {
+  flex: none;
+  margin-block-start: -.2rem;
+}
+.export-toggle[aria-expanded="true"]::after {
+  margin-block-start: .2rem;
+  transform: rotate(225deg);
+}
+.export-options {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + .35rem);
+  inset-inline-end: 0;
+  min-inline-size: max-content;
+  padding: .2rem;
+  border: 1px solid var(--rule);
+  border-radius: .3rem;
+  background: #fff;
+  box-shadow: 0 2px 8px #0002;
+}
+.export-options button {
+  display: block;
+  inline-size: 100%;
+  padding-inline: .65rem;
+  border: 0;
+  background: #fff;
+  color: inherit;
+  text-align: start;
+  font-size: .9rem;
+}
+.export-options button:hover,
+.export-options button:focus-visible { background: #f7f7f7; }
+.export-options button:focus-visible { outline-offset: -2px; }
 .segments {
   display: flex;
   min-inline-size: 0;
@@ -83,17 +119,20 @@ input[type="search"], select {
 }
 .year-field { position: relative; }
 #year { appearance: none; padding-inline-end: 2rem; }
-.year-field::after {
+.year-field::after,
+.export-toggle::after {
   content: "";
-  position: absolute;
-  inset-inline-end: .85rem;
-  bottom: 1.2rem;
   width: .42rem;
   height: .42rem;
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
   pointer-events: none;
+}
+.year-field::after {
+  position: absolute;
+  inset-inline-end: .85rem;
+  bottom: 1.2rem;
 }
 @media (forced-colors: active) {
   #year { appearance: auto; }
@@ -197,6 +236,7 @@ footer a { color: var(--accent); }
 @media (max-width: 48rem) {
   .filters { grid-template-columns: minmax(0, 1fr) 6.5rem; }
   .export-actions { grid-column: 1 / -1; justify-self: start; }
+  .export-options { inset-inline: 0 auto; }
 }
 
 @media (max-width: 35rem) {

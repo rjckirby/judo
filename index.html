@@ -26,9 +26,12 @@
         <select id="year" disabled><option value="">Alle Jahre</option></select>
       </label>
       <div class="export-actions">
-        <button id="download" type="button" disabled>TSV herunterladen</button>
-        <button id="export-pdf" type="button" disabled>PDF drucken</button>
-        <button id="export-idml" type="button" disabled>IDML herunterladen</button>
+        <button id="export-toggle" class="export-toggle" type="button" aria-expanded="false" aria-controls="export-options" disabled>Exportieren</button>
+        <div id="export-options" class="export-options" hidden>
+          <button id="download" type="button">TSV herunterladen</button>
+          <button id="export-pdf" type="button">PDF drucken</button>
+          <button id="export-idml" type="button">IDML herunterladen</button>
+        </div>
       </div>
       <div class="filter-actions">
         <label class="include-unplaced">
