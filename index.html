@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="de-CH">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Tournament results for Judo & Ju-Jitsu Club Bern.">
-  <title>JJCB Tournament Results</title>
+  <meta name="description" content="Turnierergebnisse des Judo &amp; Ju-Jitsu Club Bern.">
+  <title>Turnierergebnisse des JJCB</title>
   <link rel="stylesheet" href="./site/styles.css">
   <script type="module" src="./site/results.js"></script>
 </head>
 <body>
   <header class="masthead">
     <div class="wrap">
-      <h1>Tournament results</h1>
+      <h1>Turnierergebnisse</h1>
       <a class="club" href="https://www.jjcb.ch/">
         <img src="./site/jjcb-logo.png" width="456" height="291" alt="Judo &amp; Ju-Jitsu Club Bern">
       </a>
@@ -19,36 +19,36 @@
   </header>
   <main class="wrap">
     <form class="filters" role="search">
-      <label>Fighter or tournament
-        <input id="query" type="search" placeholder="Search results" disabled>
+      <label>Name oder Turnier
+        <input id="query" type="search" placeholder="Ergebnisse suchen" disabled>
       </label>
-      <label class="year-field">Year
-        <select id="year" disabled><option value="">All years</option></select>
+      <label class="year-field">Jahr
+        <select id="year" disabled><option value="">Alle Jahre</option></select>
       </label>
       <div class="export-actions">
-        <button id="download" type="button" disabled>Download TSV</button>
-        <button id="export-pdf" type="button" disabled>Save A5 PDF</button>
+        <button id="download" type="button" disabled>TSV herunterladen</button>
+        <button id="export-pdf" type="button" disabled>PDF drucken</button>
       </div>
       <div class="filter-actions">
         <label class="include-unplaced">
           <input id="include-unplaced" type="checkbox" autocomplete="off" disabled>
-          Include results with no placement
+          Ergebnisse ohne Rang anzeigen
         </label>
       </div>
     </form>
     <div class="results-toolbar">
       <fieldset id="group-by" class="segments" disabled>
-        <legend class="sr">Group results by</legend>
-        <label><input class="sr" type="radio" name="group" value="tournament" autocomplete="off" checked><span>Tournament</span></label>
-        <label><input class="sr" type="radio" name="group" value="fighter" autocomplete="off"><span>Fighter</span></label>
+        <legend class="sr">Ergebnisse gruppieren nach</legend>
+        <label><input class="sr" type="radio" name="group" value="tournament" autocomplete="off" checked><span>Turnier</span></label>
+        <label><input class="sr" type="radio" name="group" value="fighter" autocomplete="off"><span>Judoka</span></label>
       </fieldset>
-      <p id="status" role="status">Loading results…</p>
+      <p id="status" role="status">Ergebnisse werden geladen …</p>
     </div>
     <div id="results"></div>
-    <noscript>Enable JavaScript to browse tournament results.</noscript>
+    <noscript>Bitte JavaScript aktivieren, um die Turnierergebnisse anzuzeigen.</noscript>
     <footer>
-      <p>Results may include appearances for other clubs. A dash means no place was published.</p>
-      <p>Results data provided by <a href="https://portal.judomanager.com/sjv/clubs/2219">JudoManager</a>.</p>
+      <p>Die Ergebnisse können auch Starts für andere Vereine enthalten. Ein Strich bedeutet, dass kein Rang veröffentlicht wurde.</p>
+      <p>Datenquelle: <a href="https://portal.judomanager.com/sjv/clubs/2219">JudoManager</a>.</p>
     </footer>
   </main>
 </body>

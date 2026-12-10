@@ -8,12 +8,21 @@ const download = document.querySelector("#download");
 const exportPdf = document.querySelector("#export-pdf");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
-const monthFormat = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
-const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const badgeMonthFormat = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+const locale = document.documentElement.lang;
+const monthFormat = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+const dayFormat = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const badgeMonthFormat = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
 
 function normalize(value) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function ageCategoryLabel(value) {
+  return value
+    ?.replace(/^Seniors\b/i, "Erwachsene")
+    .replace(/\s+-\s+Female$/i, " – weiblich")
+    .replace(/\s+-\s+Male$/i, " – männlich")
+    .replace(/^Veterans M$/i, "Veteranen");
 }
 
 function label(text, url) {
@@ -45,7 +54,7 @@ function tournamentTitle(result, { showMonthAndYear = false, category } = {}) {
     title.append(badge);
   }
   const name = document.createElement("span");
-  name.append(label(result.competition ?? "Tournament", result.competition_url));
+  name.append(label(result.competition ?? "Turnier", result.competition_url));
   if (category) {
     name.append(Object.assign(document.createElement("small"), { className: "mobile-category", textContent: category }));
   }
@@ -116,7 +125,7 @@ function placement(value) {
   if (value == null) {
     chip.classList.add("unplaced");
     chip.append(Object.assign(document.createElement("span"), { ariaHidden: "true", textContent: "–" }));
-    chip.append(Object.assign(document.createElement("span"), { className: "sr", textContent: "No placement" }));
+    chip.append(Object.assign(document.createElement("span"), { className: "sr", textContent: "Ohne Rang" }));
   } else {
     if ([1, 2, 3].includes(value)) chip.classList.add(`place-${value}`);
     chip.textContent = value;
@@ -137,7 +146,7 @@ function resultGroup(rows, byTournament) {
   const table = document.createElement("table");
   table.setAttribute("aria-labelledby", id);
   const headers = table.createTHead().insertRow();
-  for (const title of [byTournament ? "Fighter" : "Tournament", "Category", "Place"]) {
+  for (const title of [byTournament ? "Judoka" : "Turnier", "Kategorie", "Rang"]) {
     const head = document.createElement("th");
     head.scope = "col";
     head.textContent = title;
@@ -167,7 +176,7 @@ function render(matches) {
       const monthSection = items.appendChild(document.createElement("section"));
       monthSection.className = "result-month";
       const heading = monthSection.appendChild(document.createElement("h2"));
-      heading.textContent = month ? monthFormat.format(new Date(`${month}-01`)) : "Date unavailable";
+      heading.textContent = month ? monthFormat.format(new Date(`${month}-01`)) : "Datum unbekannt";
       for (const tournament of tournaments) {
         monthSection.append(resultGroup(tournament, true));
       }
@@ -180,9 +189,9 @@ function render(matches) {
   exportPdf.disabled = download.disabled;
   if (matches.length) {
     const fighters = new Set(matches.map(row => row.athleteId)).size;
-    status.textContent = `${matches.length} ${matches.length === 1 ? "result" : "results"} from ${fighters} ${fighters === 1 ? "fighter" : "fighters"}`;
+    status.textContent = `${matches.length} ${matches.length === 1 ? "Ergebnis" : "Ergebnisse"} · ${fighters} Judoka`;
   } else {
-    status.textContent = "No results match these filters.";
+    status.textContent = "Keine Ergebnisse für diese Filter.";
   }
 }
 
@@ -203,13 +212,17 @@ function downloadFile(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function exportFilename() {
+  return `jjcb-ergebnisse-${year.value || "alle-jahre"}`;
+}
+
 function downloadTsv(rows) {
   const tournaments = tournamentsByMonth(rows).flatMap(group => group.tournaments);
   const sections = tournaments.map(tournament => {
     const first = tournament[0];
     const lines = [
-      [first.competition ?? "Tournament", first.date],
-      ["Age category", "Weight category", "Fighter", "Place"],
+      [first.competition ?? "Turnier", first.date],
+      ["Altersklasse", "Gewichtsklasse", "Judoka", "Rang"],
       ...tournament.map(row => [row.age_category, row.weight_category, row.name, row.place]),
     ];
     return lines.map(line => line.map(tsvCell).join("\t")).join("\r\n");
@@ -218,7 +231,7 @@ function downloadTsv(rows) {
   const file = new Blob(["\uFEFF", tsv, "\r\n"], {
     type: "text/tab-separated-values;charset=utf-8",
   });
-  downloadFile(file, `jjcb-results-${year.value || "all-years"}.tsv`);
+  downloadFile(file, `${exportFilename()}.tsv`);
 }
 
 function calendarDate(page, value) {
@@ -259,7 +272,7 @@ function printDocument(rows, filename, css) {
     crossHeader.colSpan = 3;
     const title = crossHeader.appendChild(page.createElement("h2"));
     if (first.date) title.append(calendarDate(page, first.date));
-    title.appendChild(page.createElement("span")).textContent = first.competition ?? "Tournament";
+    title.appendChild(page.createElement("span")).textContent = first.competition ?? "Turnier";
 
     const body = table.createTBody();
     for (const entry of entries) {
@@ -292,10 +305,10 @@ async function exportFont(family, filename) {
 }
 
 async function printResultsPdf(rows) {
-  const filename = `jjcb-results-${year.value || "all-years"}`;
+  const filename = exportFilename();
   const preview = window.open("", "_blank");
   if (!preview) {
-    status.textContent = "Allow pop-ups to save the A5 PDF.";
+    status.textContent = "Bitte Pop-ups zulassen, um die Ergebnisse zu drucken.";
     return;
   }
 
@@ -316,7 +329,7 @@ async function printResultsPdf(rows) {
   } catch (error) {
     preview.close();
     console.error(error);
-    status.textContent = "Couldn’t export results. Try again.";
+    status.textContent = "Export fehlgeschlagen. Bitte erneut versuchen.";
   }
 }
 
@@ -327,6 +340,8 @@ async function load() {
     const data = await response.json();
     const rows = data.athletes.flatMap(athlete => athlete.results.map(result => ({
       ...result,
+      age_category: ageCategoryLabel(result.age_category),
+      weight_category: result.weight_category === "open" ? "Offen" : result.weight_category,
       athleteId: athlete.athlete_id,
       name: athlete.name,
       profileUrl: athlete.profile_url,
@@ -363,7 +378,7 @@ async function load() {
     update();
   } catch (error) {
     console.error(error);
-    status.textContent = "Couldn’t load results. Reload the page to try again.";
+    status.textContent = "Ergebnisse konnten nicht geladen werden. Bitte die Seite neu laden.";
   }
 }
 
