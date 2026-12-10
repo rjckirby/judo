@@ -5,7 +5,6 @@ const includeUnplaced = document.querySelector("#include-unplaced");
 const groupBy = document.querySelector("#group-by");
 const tournamentView = groupBy.querySelector('[value="tournament"]');
 const download = document.querySelector("#download");
-const exportCanva = document.querySelector("#export-canva");
 const exportPdf = document.querySelector("#export-pdf");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
@@ -178,7 +177,6 @@ function render(matches) {
   }
   results.replaceChildren(items);
   download.disabled = matches.length === 0;
-  exportCanva.disabled = download.disabled;
   exportPdf.disabled = download.disabled;
   if (matches.length) {
     const fighters = new Set(matches.map(row => row.athleteId)).size;
@@ -238,7 +236,7 @@ function calendarDate(page, value) {
   return calendar;
 }
 
-function canvaDocument(rows, filename, css) {
+function printDocument(rows, filename, css) {
   const page = document.implementation.createHTMLDocument(filename);
   page.documentElement.lang = document.documentElement.lang;
   const charset = page.createElement("meta");
@@ -293,10 +291,10 @@ async function exportFont(family, filename) {
   return `@font-face { font-family: "${family}"; src: url("${url}") format("truetype"); font-weight: 200 900; }`;
 }
 
-async function exportCanvaResults(rows, { print = false } = {}) {
+async function printResultsPdf(rows) {
   const filename = `jjcb-results-${year.value || "all-years"}`;
-  const preview = print ? window.open("", "_blank") : null;
-  if (print && !preview) {
+  const preview = window.open("", "_blank");
+  if (!preview) {
     status.textContent = "Allow pop-ups to save the A5 PDF.";
     return;
   }
@@ -307,21 +305,16 @@ async function exportCanvaResults(rows, { print = false } = {}) {
       exportFont("Work Sans", "work-sans.ttf"),
       exportFont("Nunito Sans", "nunito-sans.ttf"),
     ]);
-    const page = canvaDocument(rows, filename, styles.join("\n"));
-    const html = `<!doctype html>\n${page.documentElement.outerHTML}`;
-    if (preview) {
-      if (preview.closed) return;
-      // Parse the same document as the download, including its doctype.
-      preview.document.open();
-      preview.document.write(html);
-      preview.document.close();
-      await preview.document.fonts.ready;
-      if (!preview.closed) preview.print();
-    } else {
-      downloadFile(new Blob([html], { type: "text/html;charset=utf-8" }), `${filename}.html`);
-    }
+    if (preview.closed) return;
+    const page = printDocument(rows, filename, styles.join("\n"));
+    // The doctype keeps the print window in standards mode.
+    preview.document.open();
+    preview.document.write(`<!doctype html>\n${page.documentElement.outerHTML}`);
+    preview.document.close();
+    await preview.document.fonts.ready;
+    if (!preview.closed) preview.print();
   } catch (error) {
-    preview?.close();
+    preview.close();
     console.error(error);
     status.textContent = "Couldn’t export results. Try again.";
   }
@@ -366,8 +359,7 @@ async function load() {
       }
     });
     download.addEventListener("click", () => downloadTsv(matchingRows(rows)));
-    exportCanva.addEventListener("click", () => exportCanvaResults(matchingRows(rows)));
-    exportPdf.addEventListener("click", () => exportCanvaResults(matchingRows(rows), { print: true }));
+    exportPdf.addEventListener("click", () => printResultsPdf(matchingRows(rows)));
     update();
   } catch (error) {
     console.error(error);

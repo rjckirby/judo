@@ -27,7 +27,7 @@ th, td { border-bottom: 1px solid var(--rule); text-align: left; overflow-wrap: 
 td { padding: .5mm 2mm; }
 td:last-child { text-align: center; }
 
-th { border-top: 1px solid #e9c0bc; padding: 1.8mm 2mm 1.2mm; }
+th { padding: 1.8mm 2mm 1.2mm; }
 h2 {
   display: flex;
   align-items: center;
