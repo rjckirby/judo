@@ -43,7 +43,12 @@ label { display: grid; gap: .3rem; font-weight: 600; font-size: .9rem; }
   gap: .65rem;
   margin: 1.2rem 0 .55rem;
 }
-#download { justify-self: end; }
+.export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-self: end;
+  gap: .5rem;
+}
 .segments {
   display: flex;
   min-inline-size: 0;
@@ -189,11 +194,13 @@ footer {
 footer p { margin: .25rem 0; }
 footer a { color: var(--accent); }
 
-@media (max-width: 35rem) {
+@media (max-width: 42rem) {
   .filters { grid-template-columns: minmax(0, 1fr) 6.5rem; }
+  .export-actions { grid-column: 1 / -1; justify-self: start; }
+}
+
+@media (max-width: 35rem) {
   .segments span { padding-inline: .45rem; font-size: .8rem; }
-  #download { padding-inline: .45rem; font-size: .8rem; grid-column: 2; grid-row: 2; }
-  .filter-actions { grid-column: 1; grid-row: 2; }
   th, td { padding: .55rem .4rem; }
   th:first-child { width: 49%; }
   .fighter-group th:first-child { width: auto; }

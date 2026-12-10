@@ -5,6 +5,7 @@ const includeUnplaced = document.querySelector("#include-unplaced");
 const groupBy = document.querySelector("#group-by");
 const tournamentView = groupBy.querySelector('[value="tournament"]');
 const download = document.querySelector("#download");
+const exportCanva = document.querySelector("#export-canva");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
 const monthFormat = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -104,6 +105,11 @@ function tournamentsByMonth(rows) {
   });
 }
 
+function fightersByLatestResult(rows) {
+  return [...groupRows(rows, row => row.athleteId).values()]
+    .sort(([a], [b]) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
+}
+
 function placement(value) {
   const chip = document.createElement("span");
   chip.className = "place";
@@ -167,12 +173,11 @@ function render(matches) {
       }
     }
   } else {
-    const fighters = [...groupRows(matches, row => row.athleteId).values()];
-    fighters.sort(([a], [b]) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
-    for (const fighter of fighters) items.append(resultGroup(fighter, false));
+    for (const fighter of fightersByLatestResult(matches)) items.append(resultGroup(fighter, false));
   }
   results.replaceChildren(items);
   download.disabled = matches.length === 0;
+  exportCanva.disabled = download.disabled;
   if (matches.length) {
     const fighters = new Set(matches.map(row => row.athleteId)).size;
     status.textContent = `${matches.length} ${matches.length === 1 ? "result" : "results"} from ${fighters} ${fighters === 1 ? "fighter" : "fighters"}`;
@@ -187,6 +192,17 @@ function tsvCell(value) {
   return /^[=+\-@]/.test(text) && !safeWeight ? "'" + text : text;
 }
 
+function downloadFile(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function downloadTsv(rows) {
   const tournaments = tournamentsByMonth(rows).flatMap(group => group.tournaments);
   const sections = tournaments.map(tournament => {
@@ -199,16 +215,60 @@ function downloadTsv(rows) {
     return lines.map(line => line.map(tsvCell).join("\t")).join("\r\n");
   });
   const tsv = sections.join("\r\n\r\n");
-  const url = URL.createObjectURL(new Blob(["\uFEFF", tsv, "\r\n"], {
+  const file = new Blob(["\uFEFF", tsv, "\r\n"], {
     type: "text/tab-separated-values;charset=utf-8",
-  }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `jjcb-results-${year.value || "all-years"}.tsv`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  downloadFile(file, `jjcb-results-${year.value || "all-years"}.tsv`);
+}
+
+function downloadCanvaHtml(rows) {
+  const page = document.implementation.createHTMLDocument(document.title);
+  page.documentElement.lang = document.documentElement.lang;
+  const charset = page.createElement("meta");
+  charset.setAttribute("charset", "utf-8");
+  page.head.prepend(charset);
+  page.head.append(document.querySelector('meta[name="viewport"]').cloneNode());
+
+  const main = page.body.appendChild(page.createElement("main"));
+  main.appendChild(page.createElement("h1")).textContent = page.title;
+
+  function appendGroup(headingTag, title, entries, leadingColumns, leadingValues) {
+    const section = main.appendChild(page.createElement("section"));
+    section.appendChild(page.createElement(headingTag)).textContent = title;
+    const table = section.appendChild(page.createElement("table"));
+    const header = table.createTHead().insertRow();
+    for (const column of [...leadingColumns, "Age category", "Weight category", "Place"]) {
+      const cell = header.appendChild(page.createElement("th"));
+      cell.scope = "col";
+      cell.textContent = column;
+    }
+    const body = table.createTBody();
+    for (const entry of entries) {
+      const row = body.insertRow();
+      for (const value of [...leadingValues(entry), entry.age_category, entry.weight_category, entry.place ?? "–"]) {
+        row.insertCell().textContent = value ?? "";
+      }
+    }
+  }
+
+  if (tournamentView.checked) {
+    for (const { month, tournaments } of tournamentsByMonth(rows)) {
+      main.appendChild(page.createElement("h2")).textContent = month ? monthFormat.format(new Date(`${month}-01`)) : "Date unavailable";
+      for (const tournament of tournaments) {
+        const first = tournament[0];
+        const date = first.date ? ` · ${dayFormat.format(new Date(first.date))}` : "";
+        appendGroup("h3", `${first.competition ?? "Tournament"}${date}`, tournament, ["Fighter"], row => [row.name]);
+      }
+    }
+  } else {
+    for (const fighter of fightersByLatestResult(rows)) {
+      appendGroup("h2", fighter[0].name, fighter, ["Tournament", "Date"],
+        row => [row.competition ?? "Tournament", row.date ? dayFormat.format(new Date(row.date)) : ""]);
+    }
+  }
+
+  const file = new Blob(["<!doctype html>\n", page.documentElement.outerHTML], { type: "text/html;charset=utf-8" });
+  downloadFile(file, `jjcb-results-${year.value || "all-years"}.html`);
 }
 
 async function load() {
@@ -250,6 +310,7 @@ async function load() {
       }
     });
     download.addEventListener("click", () => downloadTsv(matchingRows(rows)));
+    exportCanva.addEventListener("click", () => downloadCanvaHtml(matchingRows(rows)));
     update();
   } catch (error) {
     console.error(error);
