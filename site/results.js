@@ -6,6 +6,7 @@ const groupBy = document.querySelector("#group-by");
 const tournamentView = groupBy.querySelector('[value="tournament"]');
 const download = document.querySelector("#download");
 const exportPdf = document.querySelector("#export-pdf");
+const exportIdml = document.querySelector("#export-idml");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
 const locale = document.documentElement.lang;
@@ -187,6 +188,7 @@ function render(matches) {
   results.replaceChildren(items);
   download.disabled = matches.length === 0;
   exportPdf.disabled = download.disabled;
+  exportIdml.disabled = download.disabled;
   if (matches.length) {
     const fighters = new Set(matches.map(row => row.athleteId)).size;
     status.textContent = `${matches.length} ${matches.length === 1 ? "Ergebnis" : "Ergebnisse"} · ${fighters} Judoka`;
@@ -234,18 +236,38 @@ function downloadTsv(rows) {
   downloadFile(file, `${exportFilename()}.tsv`);
 }
 
-function calendarDate(page, value) {
-  const date = new Date(value);
+function printTournaments(rows) {
+  return tournamentsByMonth(rows).flatMap(({ tournaments }) => tournaments.map(entries => {
+    const first = entries[0];
+    const date = first.date ? new Date(first.date) : null;
+    return {
+      title: first.competition ?? "Turnier",
+      date: date && {
+        value: first.date,
+        label: dayFormat.format(date),
+        month: badgeMonthFormat.format(date),
+        day: date.getUTCDate(),
+      },
+      entries: entries.map(({ age_category, weight_category, name, place }) => ({
+        category: [age_category, weight_category?.replace(/\s+kg$/i, "kg")].filter(Boolean).join(" · "),
+        name,
+        place,
+      })),
+    };
+  }));
+}
+
+function calendarDate(page, date) {
   const calendar = page.createElement("time");
   calendar.className = "calendar";
-  calendar.dateTime = value;
-  calendar.setAttribute("aria-label", dayFormat.format(date));
+  calendar.dateTime = date.value;
+  calendar.setAttribute("aria-label", date.label);
   const month = calendar.appendChild(page.createElement("span"));
   month.className = "calendar-month";
-  month.textContent = badgeMonthFormat.format(date);
+  month.textContent = date.month;
   const day = calendar.appendChild(page.createElement("span"));
   day.className = "calendar-day";
-  day.textContent = date.getUTCDate();
+  day.textContent = date.day;
   return calendar;
 }
 
@@ -260,8 +282,7 @@ function printDocument(rows, filename, css) {
 
   const main = page.body.appendChild(page.createElement("main"));
 
-  for (const entries of tournamentsByMonth(rows).flatMap(group => group.tournaments)) {
-    const first = entries[0];
+  for (const tournament of printTournaments(rows)) {
     const table = main.appendChild(page.createElement("table"));
     const columns = table.appendChild(page.createElement("colgroup"));
     for (const column of ["category", "name", "position"]) {
@@ -271,14 +292,13 @@ function printDocument(rows, filename, css) {
     const crossHeader = head.insertRow().appendChild(page.createElement("th"));
     crossHeader.colSpan = 3;
     const title = crossHeader.appendChild(page.createElement("h2"));
-    if (first.date) title.append(calendarDate(page, first.date));
-    title.appendChild(page.createElement("span")).textContent = first.competition ?? "Turnier";
+    if (tournament.date) title.append(calendarDate(page, tournament.date));
+    title.appendChild(page.createElement("span")).textContent = tournament.title;
 
     const body = table.createTBody();
-    for (const entry of entries) {
+    for (const entry of tournament.entries) {
       const row = body.insertRow();
-      row.insertCell().textContent = [entry.age_category, entry.weight_category?.replace(/\s+kg$/i, "kg")]
-        .filter(Boolean).join(" · ");
+      row.insertCell().textContent = entry.category;
       row.insertCell().textContent = entry.name;
       row.insertCell().append(placement(entry.place));
     }
@@ -333,6 +353,18 @@ async function printResultsPdf(rows) {
   }
 }
 
+async function downloadIdml(rows) {
+  const filename = exportFilename();
+  try {
+    // Resolve from the page so this works with the Pages build's inlined script too.
+    const { createIdml } = await import(new URL("./site/idml.js", document.baseURI));
+    downloadFile(createIdml(printTournaments(rows), filename), `${filename}.idml`);
+  } catch (error) {
+    console.error(error);
+    status.textContent = "Export fehlgeschlagen. Bitte erneut versuchen.";
+  }
+}
+
 async function load() {
   try {
     const response = await fetch("./jjcb-results.json");
@@ -375,6 +407,7 @@ async function load() {
     });
     download.addEventListener("click", () => downloadTsv(matchingRows(rows)));
     exportPdf.addEventListener("click", () => printResultsPdf(matchingRows(rows)));
+    exportIdml.addEventListener("click", () => downloadIdml(matchingRows(rows)));
     update();
   } catch (error) {
     console.error(error);
