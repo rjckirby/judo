@@ -6,6 +6,7 @@ const groupBy = document.querySelector("#group-by");
 const tournamentView = groupBy.querySelector('[value="tournament"]');
 const download = document.querySelector("#download");
 const exportCanva = document.querySelector("#export-canva");
+const exportPdf = document.querySelector("#export-pdf");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
 const monthFormat = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -178,6 +179,7 @@ function render(matches) {
   results.replaceChildren(items);
   download.disabled = matches.length === 0;
   exportCanva.disabled = download.disabled;
+  exportPdf.disabled = download.disabled;
   if (matches.length) {
     const fighters = new Set(matches.map(row => row.athleteId)).size;
     status.textContent = `${matches.length} ${matches.length === 1 ? "result" : "results"} from ${fighters} ${fighters === 1 ? "fighter" : "fighters"}`;
@@ -221,54 +223,113 @@ function downloadTsv(rows) {
   downloadFile(file, `jjcb-results-${year.value || "all-years"}.tsv`);
 }
 
-function downloadCanvaHtml(rows) {
-  const page = document.implementation.createHTMLDocument(document.title);
+function calendarDate(page, value) {
+  const date = new Date(value);
+  const calendar = page.createElement("time");
+  calendar.className = "calendar";
+  calendar.dateTime = value;
+  calendar.setAttribute("aria-label", dayFormat.format(date));
+  const month = calendar.appendChild(page.createElement("span"));
+  month.className = "calendar-month";
+  month.textContent = `${badgeMonthFormat.format(date)} ${date.getUTCFullYear()}`;
+  const day = calendar.appendChild(page.createElement("span"));
+  day.className = "calendar-day";
+  day.textContent = date.getUTCDate();
+  return calendar;
+}
+
+function canvaDocument(rows, filename, css) {
+  const page = document.implementation.createHTMLDocument(filename);
   page.documentElement.lang = document.documentElement.lang;
   const charset = page.createElement("meta");
   charset.setAttribute("charset", "utf-8");
   page.head.prepend(charset);
   page.head.append(document.querySelector('meta[name="viewport"]').cloneNode());
+  page.head.appendChild(page.createElement("style")).textContent = css;
 
   const main = page.body.appendChild(page.createElement("main"));
-  main.appendChild(page.createElement("h1")).textContent = page.title;
+  main.appendChild(page.createElement("h1")).textContent = document.title;
 
-  function appendGroup(headingTag, title, entries, leadingColumns, leadingValues) {
-    const section = main.appendChild(page.createElement("section"));
-    section.appendChild(page.createElement(headingTag)).textContent = title;
-    const table = section.appendChild(page.createElement("table"));
-    const header = table.createTHead().insertRow();
-    for (const column of [...leadingColumns, "Age category", "Weight category", "Place"]) {
-      const cell = header.appendChild(page.createElement("th"));
+  for (const entries of tournamentsByMonth(rows).flatMap(group => group.tournaments)) {
+    const first = entries[0];
+    const table = main.appendChild(page.createElement("table"));
+    const columns = table.appendChild(page.createElement("colgroup"));
+    for (const column of ["category", "name", "position"]) {
+      columns.appendChild(page.createElement("col")).className = column;
+    }
+    const head = table.createTHead();
+    const crossHeader = head.insertRow().appendChild(page.createElement("th"));
+    crossHeader.colSpan = 3;
+    const title = crossHeader.appendChild(page.createElement("h2"));
+    if (first.date) title.append(calendarDate(page, first.date));
+    title.appendChild(page.createElement("span")).textContent = first.competition ?? "Tournament";
+
+    const headingRow = head.insertRow();
+    for (const column of ["Category", "Name", "Position"]) {
+      const cell = headingRow.appendChild(page.createElement("th"));
       cell.scope = "col";
       cell.textContent = column;
     }
     const body = table.createTBody();
     for (const entry of entries) {
       const row = body.insertRow();
-      for (const value of [...leadingValues(entry), entry.age_category, entry.weight_category, entry.place ?? "–"]) {
-        row.insertCell().textContent = value ?? "";
-      }
+      row.insertCell().textContent = [entry.age_category, entry.weight_category?.replace(/\s+kg$/i, "kg")]
+        .filter(Boolean).join(" · ");
+      row.insertCell().textContent = entry.name;
+      row.insertCell().append(placement(entry.place));
     }
   }
+  return page;
+}
 
-  if (tournamentView.checked) {
-    for (const { month, tournaments } of tournamentsByMonth(rows)) {
-      main.appendChild(page.createElement("h2")).textContent = month ? monthFormat.format(new Date(`${month}-01`)) : "Date unavailable";
-      for (const tournament of tournaments) {
-        const first = tournament[0];
-        const date = first.date ? ` · ${dayFormat.format(new Date(first.date))}` : "";
-        appendGroup("h3", `${first.competition ?? "Tournament"}${date}`, tournament, ["Fighter"], row => [row.name]);
-      }
-    }
-  } else {
-    for (const fighter of fightersByLatestResult(rows)) {
-      appendGroup("h2", fighter[0].name, fighter, ["Tournament", "Date"],
-        row => [row.competition ?? "Tournament", row.date ? dayFormat.format(new Date(row.date)) : ""]);
-    }
+async function exportAsset(filename) {
+  const response = await fetch(`./site/${filename}`);
+  if (!response.ok) throw new Error(`${filename}: HTTP ${response.status}`);
+  return response;
+}
+
+async function exportFont(family, filename) {
+  const response = await exportAsset(filename);
+  const font = new Blob([await response.arrayBuffer()], { type: "font/ttf" });
+  const url = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(font);
+  });
+  return `@font-face { font-family: "${family}"; src: url("${url}") format("truetype"); font-weight: 200 900; }`;
+}
+
+async function exportCanvaResults(rows, { print = false } = {}) {
+  const filename = `jjcb-results-${year.value || "all-years"}`;
+  const preview = print ? window.open("", "_blank") : null;
+  if (print && !preview) {
+    status.textContent = "Allow pop-ups to save the A5 PDF.";
+    return;
   }
 
-  const file = new Blob(["<!doctype html>\n", page.documentElement.outerHTML], { type: "text/html;charset=utf-8" });
-  downloadFile(file, `jjcb-results-${year.value || "all-years"}.html`);
+  try {
+    const styles = await Promise.all([
+      exportAsset("canva.css").then(response => response.text()),
+      exportFont("Work Sans", "work-sans.ttf"),
+      exportFont("Nunito Sans", "nunito-sans.ttf"),
+    ]);
+    const page = canvaDocument(rows, filename, styles.join("\n"));
+    if (preview) {
+      if (preview.closed) return;
+      const root = preview.document.importNode(page.documentElement, true);
+      preview.document.documentElement.replaceWith(root);
+      await preview.document.fonts.ready;
+      if (!preview.closed) preview.print();
+    } else {
+      const file = new Blob(["<!doctype html>\n", page.documentElement.outerHTML], { type: "text/html;charset=utf-8" });
+      downloadFile(file, `${filename}.html`);
+    }
+  } catch (error) {
+    preview?.close();
+    console.error(error);
+    status.textContent = "Couldn’t export results. Try again.";
+  }
 }
 
 async function load() {
@@ -310,7 +371,8 @@ async function load() {
       }
     });
     download.addEventListener("click", () => downloadTsv(matchingRows(rows)));
-    exportCanva.addEventListener("click", () => downloadCanvaHtml(matchingRows(rows)));
+    exportCanva.addEventListener("click", () => exportCanvaResults(matchingRows(rows)));
+    exportPdf.addEventListener("click", () => exportCanvaResults(matchingRows(rows), { print: true }));
     update();
   } catch (error) {
     console.error(error);

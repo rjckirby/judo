@@ -194,7 +194,7 @@ footer {
 footer p { margin: .25rem 0; }
 footer a { color: var(--accent); }
 
-@media (max-width: 42rem) {
+@media (max-width: 48rem) {
   .filters { grid-template-columns: minmax(0, 1fr) 6.5rem; }
   .export-actions { grid-column: 1 / -1; justify-self: start; }
 }

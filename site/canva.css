@@ -1,0 +1,93 @@
+@page { size: A5 portrait; margin: 9mm; }
+
+:root {
+  --ink: #242226;
+  --red: #bd2518;
+  --rule: #dcdadb;
+  color: var(--ink);
+  background: #fff;
+  font: 10pt/1.3 "Nunito Sans", sans-serif;
+  print-color-adjust: exact;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2 { font-family: "Work Sans", sans-serif; }
+h1 { font-size: 19pt; font-weight: 650; line-height: 1.08; margin: 0 0 5mm; break-after: avoid; }
+
+table {
+  border-collapse: collapse;
+  margin: 0 0 5mm;
+  table-layout: fixed;
+  width: 100%;
+}
+col.category { width: 34%; }
+col.position { width: 16%; }
+thead { break-inside: avoid; break-after: avoid; }
+tr { break-inside: avoid; }
+th, td { border-bottom: 1px solid var(--rule); text-align: left; overflow-wrap: anywhere; }
+th { font-size: 8.5pt; font-weight: 700; padding: 1.2mm 2mm; }
+td { padding: .75mm 2mm; }
+th:last-child:not([colspan]), td:last-child { text-align: center; }
+
+th[colspan] { border-top: 1.5px solid var(--red); padding: 2.4mm 2mm 1.8mm; }
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  font-size: 11.5pt;
+  font-weight: 650;
+  line-height: 1.15;
+  margin: 0;
+}
+.calendar {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  min-width: 14mm;
+  border: 1px solid var(--red);
+  border-radius: 1.1mm;
+  background: #fff;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.calendar::before, .calendar::after {
+  content: "";
+  position: absolute;
+  top: -1mm;
+  width: .85mm;
+  height: 1.7mm;
+  border-radius: .4mm;
+  background: var(--red);
+}
+.calendar::before { left: 2mm; }
+.calendar::after { right: 2mm; }
+.calendar-month {
+  padding: .8mm 1mm .5mm;
+  background: var(--red);
+  color: #fff;
+  font: 700 6pt/1 "Nunito Sans", sans-serif;
+  white-space: nowrap;
+}
+.calendar-day { padding: .6mm 0; font-size: 12pt; line-height: 1; }
+
+.place {
+  display: inline-grid;
+  place-items: center;
+  width: 5.8mm;
+  height: 5.8mm;
+  vertical-align: middle;
+  border: 1px solid #9d9b9e;
+  border-radius: 50%;
+  background: #fff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.place-1 { border-color: #cba233; background: #f0c24b; }
+.place-2 { border-color: #a9adb4; background: #d3d6db; }
+.place-3 { border-color: #b97545; background: #d59563; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media screen {
+  main { max-width: 148mm; margin-inline: auto; padding: 9mm min(9mm, 4vw); }
+}
